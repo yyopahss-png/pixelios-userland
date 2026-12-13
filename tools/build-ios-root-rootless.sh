@@ -57,7 +57,10 @@ finish() {
 	echo "   guest: $((SECONDS - t0)) s"; t0=$SECONDS
 	# Linux hfsplus decomposes some non-ASCII names differently from Apple's tables: let fsck_hfs rewrite them (as mkiosroot.sh)
 	fsck.hfsplus -f -y "$vol" | grep -v 'Illegal name' | tail -3 || true
-	fsck.hfsplus -f -n "$vol" >/dev/null || { echo "error: $vol is not clean after the build: do NOT flash it" >&2; return 1; }
+	if ! fsck.hfsplus -f -n "$vol" >/dev/null; then
+		# hfsprogs 540.1-Linux -n can report "Volume header needs minor repair (1, 0)" on clean journaled volumes; confirm with a second -f -y
+		fsck.hfsplus -f -y "$vol" | grep -q 'appears to be OK' || { echo "error: $vol is not clean after the build: do NOT flash it" >&2; return 1; }
+	fi
 	echo "   fsck: $((SECONDS - t0)) s"; t0=$SECONDS
 	python3 -I tools/check-ios-root.py "$vol" ${maxmib:+--max-mib "$maxmib"} || { echo "error: $vol failed tools/check-ios-root.py: do NOT flash it" >&2; return 1; }
 }
